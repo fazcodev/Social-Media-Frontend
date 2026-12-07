@@ -1,9 +1,20 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import axios from "axios";
-import { useDispatch } from "react-redux";
-import { authActions } from "../../Store/Auth";
+import { ArrowForward } from "@mui/icons-material";
 import { apiUrl } from "../../Config/config";
+import { centreOf } from "./authMotion";
+import { useDashboardEntry, welcomeGreeting } from "./useDashboardEntry";
+import {
+  AuthBackdrop,
+  AuthHero,
+  AuthPanel,
+  DashboardTransition,
+  FloatingField,
+  MagneticButton,
+  PreviewCard,
+  Spinner,
+} from "./AuthUI";
 
 const SignUp = () => {
   const emailRef = useRef();
@@ -11,21 +22,33 @@ const SignUp = () => {
   const passwordConfirmRef = useRef();
   const nameRef = useRef();
   const usernameRef = useRef();
-  const [error, setError] = useState();
-  const [loading, setLoading] = useState(false);
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const { transition, enter, cancel } = useDashboardEntry();
 
+  const showError = (message) => {
+    setError(message);
+    setErrorKey((key) => key + 1);
+  };
+
+  const fail = (err) => {
+    cancel();
+    setBusy(false);
+    showError(err.response?.data?.error || err.message);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     if (passwordRef.current.value !== passwordConfirmRef.current.value) {
-      setError("Passwords do not match");
+      showError("Passwords do not match");
       return;
     }
+    const origin = centreOf(e.nativeEvent.submitter ?? e.currentTarget);
+    setBusy(true);
+    setError("");
     try {
-      setError("");
-      setLoading(true);
       const res = await axios.post(
         `${apiUrl}/users`,
         {
@@ -34,142 +57,152 @@ const SignUp = () => {
           email: emailRef.current.value,
           password: passwordRef.current.value,
         },
-        {
-          headers: {
-            "Content-Type": "application/json",
-          },
-          withCredentials: true,
-        }
+        { withCredentials: true }
       );
-
-      dispatch(
-        authActions.setAuthData({
-          email: res.data.user.email,
-          name: res.data.user.name,
-          username: res.data.user.username,
-          avatarURL: res.data.user.avatarURL,
-          id: res.data.user._id,
-          ...(res.data.user.bio && { bio: res.data.user.bio }),
-          age: res.data.user.age,
-        })
-      );
-      navigate("/home");
-    } catch (er) {
-      console.log(er);
-      setError(er.response?.data?.error || er.message);
+      await enter({
+        user: res.data.user,
+        origin,
+        greeting: welcomeGreeting(res.data.user),
+      });
+    } catch (err) {
+      fail(err);
     }
-    setLoading(false);
-
   };
+
   return (
-    <div className="flex justify-center items-center h-screen w-full bg-transparent text-slate-900 dark:text-white transition-colors duration-300">
-      <div className="relative z-10 w-full max-w-4xl p-6 bg-white/20 dark:bg-slate-900/40 backdrop-blur-2xl border-2 border-white/50 dark:border-white/10 rounded-3xl shadow-2xl animate-fade-in flex flex-col md:flex-row shadow-[0_8px_32px_0_rgba(31,38,135,0.37)]">
+    <>
+      {transition && (
+        <DashboardTransition
+          greeting={transition.greeting}
+          origin={transition.origin}
+        />
+      )}
 
-        {/* Header Section for Desktop - Left Side */}
-        <div className="hidden md:flex flex-col justify-center items-center w-1/3 p-4 border-r border-slate-200 dark:border-slate-700 text-center">
-          <h1 className="text-3xl font-heading font-bold text-slate-800 dark:text-white mb-2">Join Us</h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm">Create an account to connect with friends.</p>
-        </div>
+      <AuthBackdrop>
+        <div className="relative z-10 mx-auto grid auth-layout max-w-6xl grid-cols-1 items-center gap-12 px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-12">
+          <AuthHero
+            eyebrow="Join SnapMedia"
+            headline="Start your story"
+            highlight="one moment at a time."
+            body="Create an account to share photos, follow the people you care about, and keep the posts you love."
+          >
+            <PreviewCard />
+          </AuthHero>
 
-        {/* Form Section */}
-        <div className="flex-1 p-2 md:pl-6">
-          <div className="md:hidden text-center mb-4">
-            <h1 className="text-2xl font-heading font-bold text-slate-800 dark:text-white">Create Account</h1>
-          </div>
+          <AuthPanel leaving={Boolean(transition)} delay={240}>
+            <header className="auth-header">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-accent">
+                SnapMedia
+              </p>
+              <h1 className="font-heading text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-slate-900 dark:text-white">
+                Create account
+              </h1>
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                It takes less than a minute.
+              </p>
+            </header>
 
-          {error && (
-            <div className="mb-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 px-3 py-1.5 rounded-lg text-xs text-center">
-              {error}
-            </div>
-          )}
+            {error && (
+              <div
+                key={errorKey}
+                role="alert"
+                className="auth-shake mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400"
+              >
+                {error}
+              </div>
+            )}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <input
+            <form onSubmit={handleSubmit} className="auth-stack">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FloatingField
                   ref={nameRef}
                   id="name"
-                  name="name"
+                  label="Full name"
                   type="text"
+                  autoComplete="name"
                   required
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-1 focus:ring-accent/50 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400 text-sm"
-                  placeholder="Full Name"
+                  disabled={busy}
                 />
-              </div>
-              <div>
-                <input
+                <FloatingField
                   ref={usernameRef}
                   id="username"
-                  name="username"
+                  label="Username"
                   type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
+                  disabled={busy}
                   onChange={(e) => {
-                    e.target.value = e.target.value.replace(/[^a-zA-Z0-9_.@-]/g, '');
+                    e.target.value = e.target.value.replace(/[^a-zA-Z0-9_.@-]/g, "");
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-1 focus:ring-accent/50 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400 text-sm"
-                  placeholder="Username"
                 />
               </div>
-            </div>
 
-            <div>
-              <input
+              <FloatingField
                 ref={emailRef}
                 id="email"
-                name="email"
+                label="Email address"
                 type="email"
+                autoComplete="email"
                 required
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-1 focus:ring-accent/50 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400 text-sm"
-                placeholder="Email Address"
+                disabled={busy}
               />
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <input
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FloatingField
                   ref={passwordRef}
                   id="password"
-                  name="password"
+                  label="Password"
                   type="password"
+                  autoComplete="new-password"
                   required
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-1 focus:ring-accent/50 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400 text-sm"
-                  placeholder="Password"
+                  disabled={busy}
                 />
-              </div>
-              <div>
-                <input
+                <FloatingField
                   ref={passwordConfirmRef}
                   id="confirm-password"
-                  name="confirm-password"
+                  label="Confirm password"
                   type="password"
+                  autoComplete="new-password"
                   required
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-1 focus:ring-accent/50 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400 text-sm"
-                  placeholder="Confirm Password"
+                  disabled={busy}
                 />
               </div>
-            </div>
 
-            <button
-              disabled={loading}
-              type="submit"
-              className={`w-full py-2.5 px-4 mt-2 rounded-xl text-white font-semibold text-center transition-all duration-200 shadow-lg shadow-accent/25 text-sm ${loading
-                ? "bg-slate-400 cursor-not-allowed"
-                : "bg-gradient-to-r from-accent to-accent-dark hover:shadow-accent/40 hover:scale-[1.01] active:scale-[0.99]"
-                }`}
-            >
-              {loading ? "Creating..." : "Sign Up"}
-            </button>
-          </form>
+              <MagneticButton
+                type="submit"
+                disabled={busy}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-accent to-accent-dark px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-sky-500/25"
+              >
+                {busy ? (
+                  <>
+                    <Spinner />
+                    Creating your account
+                  </>
+                ) : (
+                  "Create account"
+                )}
+              </MagneticButton>
+            </form>
 
-          <div className="mt-4 text-center text-slate-500 dark:text-slate-400 text-xs">
-            Already have an account?{" "}
-            <Link to="/signin" className="font-semibold text-accent hover:text-accent-dark transition-colors">
-              Log in
-            </Link>
-          </div>
+            <p className="auth-footer text-center text-sm text-slate-500 dark:text-slate-400">
+              Already have an account?{" "}
+              <Link
+                to="/signin"
+                className="group inline-flex items-center gap-1 font-semibold text-accent transition-colors hover:text-accent-dark"
+              >
+                Log in
+                <ArrowForward
+                  fontSize="inherit"
+                  className="transition-transform duration-300 group-hover:translate-x-1"
+                />
+              </Link>
+            </p>
+          </AuthPanel>
         </div>
-      </div>
-    </div>
+      </AuthBackdrop>
+    </>
   );
 };
 

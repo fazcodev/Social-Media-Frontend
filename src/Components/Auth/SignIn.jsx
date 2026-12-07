@@ -1,62 +1,74 @@
-import { useState, useRef } from "react";
+import { useRef, useState } from "react";
 import axios from "axios";
-import { Link, useNavigate } from "react-router-dom";
-import { Alert } from "@mui/material";
-import { useDispatch } from "react-redux";
-import { authActions } from "../../Store/Auth";
+import { Link } from "react-router-dom";
+import { ArrowForward, Visibility, VisibilityOff } from "@mui/icons-material";
 import { apiUrl } from "../../Config/config";
 import { googleSignIn } from "./O-Auth_SignIn";
 import { googleProvider, auth } from "../../Config/firebase-config";
+import { centreOf } from "./authMotion";
+import { useDashboardEntry, welcomeBackGreeting } from "./useDashboardEntry";
+import {
+  AuthBackdrop,
+  AuthHero,
+  AuthPanel,
+  DashboardTransition,
+  FloatingField,
+  MagneticButton,
+  PreviewCard,
+  Spinner,
+} from "./AuthUI";
 
 const SignIn = () => {
   const usernameRef = useRef();
   const passwordRef = useRef();
-  const [error, setError] = useState();
-  const [loading, setLoading] = useState(false);
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  // Changing the key replays the shake animation on every new error.
+  const [errorKey, setErrorKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const { transition, enter, cancel } = useDashboardEntry();
+
+  const showError = (message) => {
+    setError(message);
+    setErrorKey((key) => key + 1);
+  };
+
+  const fail = (err) => {
+    cancel();
+    setBusy(false);
+    showError(err.response?.data?.error || err.message);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    const origin = centreOf(e.nativeEvent.submitter ?? e.currentTarget);
+    setBusy(true);
+    setError("");
     try {
-      setError("");
-      setLoading(true);
       const res = await axios.post(
         `${apiUrl}/users/login`,
         {
           username: usernameRef.current.value,
           password: passwordRef.current.value,
         },
-        {
-          headers: {
-            "Content-Type": "application/json",
-          },
-          withCredentials: true,
-        }
+        { withCredentials: true }
       );
-      navigate("/home");
-      dispatch(
-        authActions.setAuthData({
-          name: res.data.user.name,
-          email: res.data.user.email,
-          username: res.data.user.username,
-          avatarURL: res.data.user.avatarURL,
-          id: res.data.user._id,
-          bio: res.data.user.bio,
-          age: res.data.user.age,
-        })
-      );
-    } catch (er) {
-      console.log(er);
-      if (er?.response) setError(er.response.data.error);
-      else setError(er.message)
+      await enter({
+        user: res.data.user,
+        origin,
+        greeting: welcomeBackGreeting(res.data.user),
+      });
+    } catch (err) {
+      fail(err);
     }
-    setLoading(false);
   };
 
   const handleGoogleSignIn = async (e) => {
+    if (busy) return;
+    const origin = centreOf(e.currentTarget);
+    setBusy(true);
     setError("");
-    setLoading(true);
     try {
       const data = await googleSignIn(auth, googleProvider);
       const res = await axios.post(
@@ -72,118 +84,153 @@ const SignIn = () => {
           OAuth: data.provider,
           token: data.token,
         },
-        {
-          headers: {
-            "Content-Type": "application/json",
-          },
-          withCredentials: true,
-        }
+        { withCredentials: true }
       );
-      navigate("/home");
-      dispatch(
-        authActions.setAuthData({
-          name: res.data.user.name,
-          email: res.data.user.email,
-          username: res.data.user.username,
-          avatarURL: res.data.user.avatarURL,
-          id: res.data.user._id,
-          bio: res.data.user.bio,
-          age: res.data.user.age,
-        })
-      );
-    } catch (er) {
-      console.error(er);
-      if (er.response) setError(er.response.data.error);
-      setError(er.message)
+      await enter({
+        user: res.data.user,
+        origin,
+        greeting: welcomeBackGreeting(res.data.user),
+      });
+    } catch (err) {
+      fail(err);
     }
-    setLoading(false);
   };
 
   return (
-    <div className="flex justify-center items-center h-screen w-full bg-transparent text-slate-900 dark:text-white transition-colors duration-300 relative overflow-hidden">
-      <div className="relative z-10 w-full max-w-md p-8 bg-white/20 dark:bg-slate-900/40 backdrop-blur-2xl border-2 border-white/50 dark:border-white/10 rounded-3xl shadow-2xl animate-fade-in shadow-[0_8px_32px_0_rgba(31,38,135,0.37)]">
+    <>
+      {transition && (
+        <DashboardTransition
+          greeting={transition.greeting}
+          origin={transition.origin}
+        />
+      )}
 
-        <div className="text-center mb-6">
-          <h1 className="text-3xl font-heading font-bold text-slate-800 dark:text-white mb-2">Welcome Back</h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm">Sign in to continue to your account</p>
-        </div>
-
-        {error && (
-          <div className="mb-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
-
-        <button
-          disabled={loading}
-          onClick={handleGoogleSignIn}
-          className="w-full flex items-center justify-center gap-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-medium py-3 px-4 rounded-xl transition-all duration-200 shadow-sm mb-5 backdrop-blur-md"
-        >
-          <img
-            className="w-5 h-5"
-            src="https://img.icons8.com/color/48/000000/google-logo.png"
-            alt="google"
-          />
-          <span>Sign in with Google</span>
-        </button>
-
-        <div className="flex items-center gap-4 mb-5">
-          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700"></div>
-          <span className="text-xs font-medium text-slate-400 dark:text-slate-400 uppercase tracking-wider">Or</span>
-          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700"></div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="username" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 ml-1">
-              Username
-            </label>
-            <input
-              ref={usernameRef}
-              id="username"
-              name="username"
-              type="username"
-              required
-              className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400"
-              placeholder="Enter your username"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 ml-1">
-              Password
-            </label>
-            <input
-              ref={passwordRef}
-              id="password"
-              name="password"
-              type="password"
-              required
-              className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none transition-all duration-200 text-slate-900 dark:text-white placeholder-slate-400"
-              placeholder="Enter your password"
-            />
-          </div>
-
-          <button
-            disabled={loading}
-            type="submit"
-            className={`w-full py-3 px-4 rounded-xl text-white font-semibold text-center transition-all duration-200 shadow-lg shadow-accent/25 mt-2 ${loading
-              ? "bg-slate-400 cursor-not-allowed"
-              : "bg-gradient-to-r from-accent to-accent-dark hover:shadow-accent/40 hover:scale-[1.02] active:scale-[0.98]"
-              }`}
+      <AuthBackdrop>
+        <div className="relative z-10 mx-auto grid auth-layout max-w-6xl grid-cols-1 items-center gap-12 px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-12">
+          <AuthHero
+            eyebrow="Welcome back to SnapMedia"
+            headline="Your feed is"
+            highlight="waiting for you."
+            body="New posts from the people you follow, your saved collection, and every comment thread, in one calm place."
           >
-            {loading ? "Signing in..." : "Log In"}
-          </button>
-        </form>
+            <PreviewCard />
+          </AuthHero>
 
-        <div className="mt-6 text-center text-slate-500 dark:text-slate-400 text-sm">
-          Don't have an account?{" "}
-          <Link to="/signup" className="font-semibold text-accent hover:text-accent-dark transition-colors">
-            Create an account
-          </Link>
+          <AuthPanel leaving={Boolean(transition)} delay={180}>
+            <header className="auth-header">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-accent">
+                SnapMedia
+              </p>
+              <h1 className="font-heading text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-slate-900 dark:text-white">
+                Log in
+              </h1>
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                Continue to your feed, saved posts and comments.
+              </p>
+            </header>
+
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={busy}
+              className="group flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm font-medium text-slate-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
+            >
+              <img
+                className="h-5 w-5 transition-transform duration-300 group-hover:scale-110"
+                src="https://img.icons8.com/color/48/000000/google-logo.png"
+                alt=""
+              />
+              Continue with Google
+            </button>
+
+            <div className="auth-divider flex items-center gap-4">
+              <span className="h-px flex-1 bg-gradient-to-r from-transparent to-slate-300 dark:to-slate-700" />
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+                or with username
+              </span>
+              <span className="h-px flex-1 bg-gradient-to-l from-transparent to-slate-300 dark:to-slate-700" />
+            </div>
+
+            {error && (
+              <div
+                key={errorKey}
+                role="alert"
+                className="auth-shake mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400"
+              >
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="auth-stack">
+              <FloatingField
+                ref={usernameRef}
+                id="username"
+                label="Username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                disabled={busy}
+              />
+
+              <FloatingField
+                ref={passwordRef}
+                id="password"
+                label="Password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                disabled={busy}
+                rightSlot={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((shown) => !shown)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:text-accent"
+                  >
+                    {showPassword ? (
+                      <VisibilityOff fontSize="small" />
+                    ) : (
+                      <Visibility fontSize="small" />
+                    )}
+                  </button>
+                }
+              />
+
+              <MagneticButton
+                type="submit"
+                disabled={busy}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-accent to-accent-dark px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-sky-500/25"
+              >
+                {busy ? (
+                  <>
+                    <Spinner />
+                    Signing you in
+                  </>
+                ) : (
+                  "Log in"
+                )}
+              </MagneticButton>
+            </form>
+
+            <p className="auth-footer text-center text-sm text-slate-500 dark:text-slate-400">
+              New to SnapMedia?{" "}
+              <Link
+                to="/signup"
+                className="group inline-flex items-center gap-1 font-semibold text-accent transition-colors hover:text-accent-dark"
+              >
+                Create an account
+                <ArrowForward
+                  fontSize="inherit"
+                  className="transition-transform duration-300 group-hover:translate-x-1"
+                />
+              </Link>
+            </p>
+          </AuthPanel>
         </div>
-      </div>
-    </div>
+      </AuthBackdrop>
+    </>
   );
 };
 

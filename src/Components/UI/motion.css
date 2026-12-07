@@ -1,0 +1,66 @@
+/* Loading skeletons and the dashboard entrance. Motion is off under reduced-motion settings. */
+
+.skeleton-block {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(148, 163, 184, 0.2);
+}
+
+.dark .skeleton-block {
+  background-color: rgba(51, 65, 85, 0.5);
+}
+
+.skeleton-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.5),
+    transparent
+  );
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+.dark .skeleton-block::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(148, 163, 184, 0.14),
+    transparent
+  );
+}
+
+@keyframes skeletonShimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Feed cards rise in one after another after a sign-in. */
+.feed-enter {
+  animation: feedEnter 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--feed-i, 0) * 70ms);
+}
+
+@keyframes feedEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block::after,
+  .feed-enter {
+    animation: none;
+  }
+}

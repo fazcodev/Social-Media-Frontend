@@ -6,7 +6,7 @@ export const fetchPosts = async (username, type, { pageParam = 0, ...args } = {}
     const limit = 3;
     const encodedUsername = encodeURIComponent(username);
     const url = type === 'saved' ? `${apiUrl}/posts/${encodedUsername}/saved` : `${apiUrl}/${encodedUsername}/posts`;
-    const res = await axios.get(url, { withCredentials: type === "saved", params: { skip: pageParam * limit, limit } });
+    const res = await axios.get(url, { withCredentials: true, params: { skip: pageParam * limit, limit } });
     return res.data;
   } catch (err) {
     console.log(err);

@@ -1,72 +1,51 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Outlet, Navigate, useLocation } from "react-router-dom";
-import axios from "axios";
 import { useDispatch } from "react-redux";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authActions } from "../../Store/Auth";
-import { apiUrl } from "../../Config/config";
-import { CircularProgress } from "@mui/material";
+import { prefetchFeed } from "../Home/feedQuery";
+import { DashboardSkeleton } from "../UI/DashboardSkeleton";
+import {
+  ME_QUERY_KEY,
+  authPayload,
+  clearStoredUser,
+  fetchMe,
+} from "./authFlow";
 
 const PrivateRoute = () => {
-  const [authState, setAuthState] = useState("loading"); // 'loading' | 'authenticated' | 'unauthenticated'
   const dispatch = useDispatch();
   const location = useLocation();
+  const queryClient = useQueryClient();
+  // A username in localStorage means a session may exist. /users/me confirms it.
+  const hasSession = Boolean(localStorage.getItem("username"));
+
+  const meQuery = useQuery({
+    queryKey: ME_QUERY_KEY,
+    queryFn: fetchMe,
+    enabled: hasSession,
+    retry: false,
+    staleTime: 60 * 1000,
+  });
+
+  // Load the feed at the same time as the session check, not after it.
+  useEffect(() => {
+    if (hasSession) prefetchFeed(queryClient);
+  }, [hasSession, queryClient]);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      const username = localStorage.getItem("username");
+    if (meQuery.data) dispatch(authActions.setAuthData(authPayload(meQuery.data)));
+  }, [meQuery.data, dispatch]);
 
-      // No username in localStorage = not logged in
-      if (!username) {
-        setAuthState("unauthenticated");
-        return;
-      }
+  useEffect(() => {
+    if (meQuery.isError) clearStoredUser();
+  }, [meQuery.isError]);
 
-      try {
-        // Verify with backend
-        const res = await axios.get(`${apiUrl}/users/me`, {
-          withCredentials: true,
-        });
-
-        // Store user data in Redux
-        dispatch(
-          authActions.setAuthData({
-            name: res.data.name,
-            email: res.data.email,
-            username: res.data.username,
-            avatarURL: res.data.avatarURL,
-            id: res.data._id,
-            ...(res.data.bio && { bio: res.data.bio }),
-            age: res.data.age,
-          })
-        );
-
-        setAuthState("authenticated");
-      } catch (err) {
-        console.log("Unauthorized", err.response?.data?.error);
-        // Clear invalid localStorage data
-        localStorage.removeItem("username");
-        localStorage.removeItem("name");
-        localStorage.removeItem("id");
-        localStorage.removeItem("avatarURL");
-        setAuthState("unauthenticated");
-      }
-    };
-
-    checkAuth();
-  }, [dispatch]);
-
-  // Show loading spinner while checking auth
-  if (authState === "loading") {
-    return (
-      <div className="flex items-center justify-center h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-        <CircularProgress sx={{ color: "#38bdf8" }} />
-      </div>
-    );
+  if (!hasSession || meQuery.isError) {
+    return <Navigate to="/signin" replace />;
   }
 
-  // Redirect to signin if not authenticated
-  if (authState === "unauthenticated") {
-    return <Navigate to="/signin" replace />;
+  if (meQuery.isPending) {
+    return <DashboardSkeleton />;
   }
 
   // Redirect "/" to "/home" for authenticated users
@@ -74,9 +53,7 @@ const PrivateRoute = () => {
     return <Navigate to="/home" replace />;
   }
 
-  // Render protected routes
   return <Outlet />;
 };
 
 export default PrivateRoute;
-
